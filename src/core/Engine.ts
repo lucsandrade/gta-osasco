@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export type QualityPreset = 'low' | 'medium' | 'high';
 
@@ -41,6 +42,13 @@ export class Engine {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#c8dff2');
     this.scene.fog = new THREE.Fog('#cfe1f0', 210, 780);
+
+    // Procedural PMREM environment reflections for glossy cars, windows, and alloy rims
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environment = envTex;
+    this.scene.environmentIntensity = 0.55;
+    pmrem.dispose();
 
     this.camera = new THREE.PerspectiveCamera(
       60,
@@ -85,12 +93,15 @@ export class Engine {
       if (preset === 'low') {
         this.scene.fog.near = 130;
         this.scene.fog.far = 420;
+        this.scene.environmentIntensity = 0.25;
       } else if (preset === 'medium') {
         this.scene.fog.near = 175;
         this.scene.fog.far = 620;
+        this.scene.environmentIntensity = 0.48;
       } else {
         this.scene.fog.near = 210;
         this.scene.fog.far = 780;
+        this.scene.environmentIntensity = 0.58;
       }
     }
   }

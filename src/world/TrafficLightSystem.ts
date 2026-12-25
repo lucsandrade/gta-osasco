@@ -26,6 +26,14 @@ export class TrafficLightSystem {
   private elapsed = 0;
   private nsMaterials: [LensMaterials, LensMaterials];
   private ewMaterials: [LensMaterials, LensMaterials];
+  private nsPedMat: [
+    { red: THREE.MeshStandardMaterial; green: THREE.MeshStandardMaterial },
+    { red: THREE.MeshStandardMaterial; green: THREE.MeshStandardMaterial }
+  ];
+  private ewPedMat: [
+    { red: THREE.MeshStandardMaterial; green: THREE.MeshStandardMaterial },
+    { red: THREE.MeshStandardMaterial; green: THREE.MeshStandardMaterial }
+  ];
 
   constructor(mapData: OsascoMapData) {
     this.group.name = 'TrafficLights';
@@ -38,6 +46,16 @@ export class TrafficLightSystem {
 
     this.nsMaterials = [makeLensSet(), makeLensSet()];
     this.ewMaterials = [makeLensSet(), makeLensSet()];
+
+    const makePedSet = () => ({
+      red: new THREE.MeshStandardMaterial({ color: '#450a0a', emissive: '#ef4444', emissiveIntensity: 0.1, roughness: 0.25 }),
+      green: new THREE.MeshStandardMaterial({ color: '#052e16', emissive: '#22c55e', emissiveIntensity: 0.1, roughness: 0.25 }),
+    });
+    this.nsPedMat = [makePedSet(), makePedSet()];
+    this.ewPedMat = [makePedSet(), makePedSet()];
+
+    const pedBoxGeo = new THREE.BoxGeometry(0.28, 0.56, 0.22);
+    const pedLensGeo = new THREE.PlaneGeometry(0.16, 0.18);
 
     const poleMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.6 });
     const housingMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.55 });
@@ -90,6 +108,25 @@ export class TrafficLightSystem {
         const pole = new THREE.Mesh(poleGeo, poleMat);
         pole.position.y = 2.7;
         rig.add(pole);
+
+        // Eye-level pedestrian crossing signal box (red standing / green walking)
+        const pedMats = cfg.mats === this.nsMaterials[timingGroup]
+          ? this.nsPedMat[timingGroup]
+          : this.ewPedMat[timingGroup];
+        const pedBox = new THREE.Mesh(pedBoxGeo, housingMat);
+        pedBox.position.set(0, 2.65, -0.2);
+        rig.add(pedBox);
+        for (const pDir of [1, -1]) {
+          const pz = -0.2 + pDir * 0.118;
+          const pRot = pDir === 1 ? 0 : Math.PI;
+          const pRed = new THREE.Mesh(pedLensGeo, pedMats.red);
+          pRed.position.set(0, 2.78, pz);
+          pRed.rotation.y = pRot;
+          const pGrn = new THREE.Mesh(pedLensGeo, pedMats.green);
+          pGrn.position.set(0, 2.52, pz);
+          pGrn.rotation.y = pRot;
+          rig.add(pRed, pGrn);
+        }
 
         const arm = new THREE.Mesh(armGeo, poleMat);
         arm.position.set(0, 5.2, -1.35);
@@ -152,7 +189,37 @@ export class TrafficLightSystem {
       const ewPhase = this.getPhase(offset + GREEN_TIME + YELLOW_TIME);
       this.applyLens(this.nsMaterials[g], nsPhase);
       this.applyLens(this.ewMaterials[g], ewPhase);
+
+      // Pedestrian signal is GREEN when cross-traffic is RED
+      const nsPedWalk = ewPhase === 'red';
+      this.nsPedMat[g].green.emissiveIntensity = nsPedWalk ? 2.4 : 0.08;
+      this.nsPedMat[g].green.color.set(nsPedWalk ? '#22c55e' : '#052e16');
+      this.nsPedMat[g].red.emissiveIntensity = nsPedWalk ? 0.08 : 2.5;
+      this.nsPedMat[g].red.color.set(nsPedWalk ? '#450a0a' : '#ef4444');
+
+      const ewPedWalk = nsPhase === 'red';
+      this.ewPedMat[g].green.emissiveIntensity = ewPedWalk ? 2.4 : 0.08;
+      this.ewPedMat[g].green.color.set(ewPedWalk ? '#22c55e' : '#052e16');
+      this.ewPedMat[g].red.emissiveIntensity = ewPedWalk ? 0.08 : 2.5;
+      this.ewPedMat[g].red.color.set(ewPedWalk ? '#450a0a' : '#ef4444');
     }
+  }
+
+  public isPedestrianRed(x: number, z: number, dirX: number, dirZ: number): boolean {
+    const isNS = Math.abs(dirZ) >= Math.abs(dirX);
+    for (let i = 0; i < this.signals.length; i++) {
+      const s = this.signals[i];
+      const dx = s.x - x;
+      const dz = s.z - z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < s.radius + 0.5 || dist > s.radius + 7.5) continue;
+      if (dx * dirX + dz * dirZ < dist * 0.5) continue;
+      const crossPhase = isNS
+        ? this.getPhase(s.phaseOffset + GREEN_TIME + YELLOW_TIME)
+        : this.getPhase(s.phaseOffset);
+      return crossPhase !== 'red';
+    }
+    return false;
   }
 
   /**

@@ -38,6 +38,7 @@ export class TextureFactory {
   public readonly facadeMall: THREE.CanvasTexture;
   public readonly facadeCommercialEmissive: THREE.CanvasTexture;
   public readonly facadeTowerEmissive: THREE.CanvasTexture;
+  public readonly lightPool: THREE.CanvasTexture;
   private signCache = new Map<string, THREE.CanvasTexture>();
   private streetSignCache = new Map<string, THREE.CanvasTexture>();
 
@@ -48,6 +49,7 @@ export class TextureFactory {
     this.sidewalk = this.buildSidewalk(aniso);
     this.urbanGround = this.buildUrbanGround(aniso);
     this.grass = this.buildGrass(aniso);
+    this.lightPool = this.buildLightPool();
 
     const comm = this.buildCommercialFacade(aniso);
     this.facadeCommercial = comm.albedo;
@@ -63,86 +65,133 @@ export class TextureFactory {
     this.facadeMall = this.buildMallFacade(aniso);
   }
 
+  private buildLightPool(): THREE.CanvasTexture {
+    const [c, ctx] = makeCanvas(128, 128);
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255, 224, 152, 0.92)');
+    g.addColorStop(0.38, 'rgba(255, 200, 118, 0.42)');
+    g.addColorStop(1, 'rgba(255, 190, 95, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
   private buildAsphalt(aniso: number): THREE.CanvasTexture {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#3b414a';
-    ctx.fillRect(0, 0, 256, 256);
-    // Subtle clean aggregate grain
+    const [c, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#383e47';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Subtle darkened tire tracks for realism
+    ctx.fillStyle = 'rgba(22,26,32,0.18)';
+    ctx.fillRect(92, 0, 86, 512);
+    ctx.fillRect(334, 0, 86, 512);
+
+    // Crisp fine mineral aggregate grain
     let seed = 1337;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
-    for (let i = 0; i < 4200; i++) {
-      const x = rand() * 256;
-      const y = rand() * 256;
-      const v = Math.floor(48 + rand() * 28);
+    for (let i = 0; i < 16000; i++) {
+      const x = rand() * 512;
+      const y = rand() * 512;
+      const v = Math.floor(42 + rand() * 38);
       ctx.fillStyle = `rgba(${v},${v + 3},${v + 8},0.28)`;
       ctx.fillRect(x, y, 2, 2);
+    }
+    // Very faint surface tar micro-cracks
+    ctx.strokeStyle = 'rgba(24,28,34,0.22)';
+    ctx.lineWidth = 1.2;
+    for (let k = 0; k < 5; k++) {
+      let cx = rand() * 512;
+      let cy = rand() * 512;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      for (let s = 0; s < 7; s++) {
+        cx += (rand() - 0.5) * 32;
+        cy += rand() * 26;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
     }
     return finalizeTexture(c, 1, 1, aniso);
   }
 
   private buildCalcadao(aniso: number): THREE.CanvasTexture {
-    // Classic Brazilian pedra portuguesa warm cream + charcoal mosaic wave
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#ded4c2';
-    ctx.fillRect(0, 0, 256, 256);
+    // Rich 512px Portuguese stone (pedra portuguesa) warm cream + charcoal mosaic wave
+    const [c, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#ddd3c0';
+    ctx.fillRect(0, 0, 512, 512);
 
-    ctx.fillStyle = '#4e5259';
-    for (let row = 0; row < 4; row++) {
-      const baseY = row * 64 + 16;
-      ctx.beginPath();
-      ctx.moveTo(0, baseY);
-      for (let x = 0; x <= 256; x += 8) {
-        const y = baseY + Math.sin((x / 256) * Math.PI * 4) * 9;
-        ctx.lineTo(x, y);
+    // Draw individual subtle stone shading
+    let seed = 404;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let y = 0; y < 512; y += 16) {
+      for (let x = 0; x < 512; x += 16) {
+        const wave = Math.sin((x / 512) * Math.PI * 4) * 18;
+        const relY = ((y - wave) % 128 + 128) % 128;
+        const isDark = relY >= 32 && relY < 62;
+        if (isDark) {
+          const v = Math.floor(68 + rand() * 24);
+          ctx.fillStyle = `rgb(${v},${v + 2},${v + 7})`;
+        } else {
+          const r = Math.floor(214 + rand() * 18);
+          const g = Math.floor(204 + rand() * 18);
+          const b = Math.floor(184 + rand() * 18);
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+        }
+        ctx.fillRect(x + 1, y + 1, 14, 14);
       }
-      for (let x = 256; x >= 0; x -= 8) {
-        const y = baseY + 14 + Math.sin((x / 256) * Math.PI * 4) * 9;
-        ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.fill();
     }
-
-    // Subtle stone grout specks
-    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
-    ctx.lineWidth = 1;
-    for (let x = 0; x < 256; x += 16) {
-      for (let y = 0; y < 256; y += 16) {
-        ctx.strokeRect(x + 0.5, y + 0.5, 15, 15);
-      }
+    // Crisp light mortar grid
+    ctx.strokeStyle = 'rgba(250,245,235,0.28)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i <= 512; i += 16) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
     }
     return finalizeTexture(c, 1, 1, aniso);
   }
 
   private buildSidewalk(aniso: number): THREE.CanvasTexture {
-    const [c, ctx] = makeCanvas(256, 256);
-    ctx.fillStyle = '#d5cfc4';
-    ctx.fillRect(0, 0, 256, 256);
-    ctx.strokeStyle = '#bbb4a8';
-    ctx.lineWidth = 2;
+    const [c, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#d4cec2';
+    ctx.fillRect(0, 0, 512, 512);
     const step = 64;
-    for (let x = 0; x <= 256; x += step) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, 256);
-      ctx.stroke();
-    }
-    for (let y = 0; y <= 256; y += step) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(256, y);
-      ctx.stroke();
-    }
-    // Subtle tactile tonal variation
-    const shades = ['rgba(255,252,245,0.16)', 'rgba(130,122,110,0.08)'];
-    for (let gx = 0; gx < 4; gx++) {
-      for (let gy = 0; gy < 4; gy++) {
-        ctx.fillStyle = shades[(gx + gy) % 2];
+    let seed = 777;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    for (let gx = 0; gx < 8; gx++) {
+      for (let gy = 0; gy < 8; gy++) {
+        const shade = Math.floor((rand() - 0.5) * 16);
+        ctx.fillStyle = `rgb(${212 + shade},${206 + shade},${194 + shade})`;
         ctx.fillRect(gx * step + 2, gy * step + 2, step - 4, step - 4);
       }
+    }
+    ctx.strokeStyle = '#aba396';
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i <= 512; i += step) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i, 512);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i);
+      ctx.lineTo(512, i);
+      ctx.stroke();
     }
     return finalizeTexture(c, 1, 1, aniso);
   }

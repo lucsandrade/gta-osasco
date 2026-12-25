@@ -91,6 +91,12 @@ GTA-OSASCO-WEB/
 - [x] Seletor de qualidade gráfica (`Baixa / Média / Alta`) salvo em `localStorage` + controles touch com botão de buzina.
 - [x] Pipeline de deploy gratuito (`.github/workflows/deploy.yml` para GitHub Pages + `vercel.json` + `README.md`).
 
+### Fase 4 — Polimento Geral & Upgrade Gráfico (Implementada agora)
+- [x] **Silhuetas esculpidas (`MeshFactory.ts`)**: carros chanfrados em `ExtrudeGeometry` com capô inclinado, para-brisa reflexivo, grade cromada, retrovisores, placas Mercosul, rodas com aro de liga leve e sombras de contato; **ônibus municipal esculpido** com ar-condicionado no teto e letreiro LED; personagens com torso afilado, pescoço, cabeça oval, cabelos variados/boné, tênis com sola branca, mochilas e sacolas do Calçadão.
+- [x] **Iluminação, reflexos e atmosfera**: mapa de ambiente procedural (`PMREM` + `RoomEnvironment`), texturas procedurais `512×512` mais ricas, nuvens suaves em movimento no céu, detalhes de cobertura (*casas de máquinas* e *caixas d'água* paulistas) e 2 `PointLight`s quentes dinâmicos nos postes mais próximos ao entardecer/noite.
+- [x] **Conexão de ruas & calçadas limpas**: discos de junção em todos os vértices viários e do Calçadão + recorte espacial de calçadas elevadas para eliminar cantos avançando sobre cruzamentos e faixas.
+- [x] **Natureza e luzes de pedestre**: palmeiras com folhas curvas arqueadas e cachos de coco, árvores de calçada e **Ipês amarelos/rosas**, **semáforos de pedestre** nos 24 cruzamentos (os pedestres param no vermelho), halos quentes nos postes à noite e sombras dinâmicas nos pedestres próximos.
+
 ---
 
 ## 3. Controles

@@ -60,8 +60,9 @@ async function bootstrap(): Promise<void> {
   const { group: landmarksGroup, visuals: landmarkVisuals } = buildLandmarks(mapData, textures);
   engine.scene.add(landmarksGroup);
 
-  const { group: propsGroup, lampHeadMat } = buildStreetProps(mapData, textures);
+  const { group: propsGroup, lampHeadMat, lampPoolMat, lampPositions } = buildStreetProps(mapData, textures);
   engine.scene.add(propsGroup);
+  dayNight.setLampPositions(lampPositions);
 
   const roadGraph = new RoadGraph(mapData);
   const trafficLights = new TrafficLightSystem(mapData);
@@ -243,7 +244,7 @@ async function bootstrap(): Promise<void> {
       trafficLights,
       dayNight
     );
-    pedestrians.update(dt, focusPos.x, focusPos.z, player.position.x, player.position.z);
+    pedestrians.update(dt, focusPos.x, focusPos.z, player.position.x, player.position.z, trafficLights);
 
     // Missions update
     const mEvent = missions.update(dt, focusPos.x, focusPos.z);
@@ -273,7 +274,8 @@ async function bootstrap(): Promise<void> {
 
     cameraCtrl.update(dt, input, player, activeV);
     dayNight.update(dt, focusPos);
-    lampHeadMat.emissiveIntensity = 0.25 + dayNight.isNightFactor * 1.9;
+    lampHeadMat.emissiveIntensity = 0.25 + dayNight.isNightFactor * 2.1;
+    lampPoolMat.opacity = dayNight.isNightFactor * 0.56;
 
     // Recompute real A* GPS route (targets active mission checkpoint first, else landmark)
     const checkpoint = missions.getActiveCheckpoint();
@@ -319,6 +321,10 @@ async function bootstrap(): Promise<void> {
       const offscreen = behind || sx < 78 || sx > w - 78 || sy < 72 || sy > h - 82;
       sx = Math.max(78, Math.min(w - 78, sx));
       sy = Math.max(72, Math.min(h - 82, sy));
+      // Keep floating distance marker clear of the top-left mission card
+      if (sx < 320 && sy < 238) {
+        sy = 252;
+      }
       markerProj = {
         visible: true,
         x: sx,

@@ -14,9 +14,14 @@ export class DayNightSystem {
     uHorizonColor: { value: THREE.Color };
     uSunColor: { value: THREE.Color };
     uSunDir: { value: THREE.Vector3 };
+    uTime: { value: number };
+    uCloudOpacity: { value: number };
   };
   private scene: THREE.Scene;
   private windowMaterials: THREE.MeshStandardMaterial[] = [];
+  private nearLampLights: [THREE.PointLight, THREE.PointLight];
+  private lampPositions: Array<{ x: number; z: number }> = [];
+  private elapsed = 0;
   private presetIdx = 0;
   private targetTime: number | null = null;
   private shadowTexelSize = 180 / 2048;
@@ -48,6 +53,8 @@ export class DayNightSystem {
       uHorizonColor: { value: new THREE.Color('#cde2f5') },
       uSunColor: { value: new THREE.Color('#fff7df') },
       uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.5).normalize() },
+      uTime: { value: 0 },
+      uCloudOpacity: { value: 0.42 },
     };
 
     const skyMat = new THREE.ShaderMaterial({
@@ -68,7 +75,27 @@ export class DayNightSystem {
         uniform vec3 uHorizonColor;
         uniform vec3 uSunColor;
         uniform vec3 uSunDir;
+        uniform float uTime;
+        uniform float uCloudOpacity;
         varying vec3 vWorldDir;
+
+        float hash21(vec2 p) {
+          p = fract(p * vec2(234.34, 435.345));
+          p += dot(p, p + 34.23);
+          return fract(p.x * p.y);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash21(i);
+          float b = hash21(i + vec2(1.0, 0.0));
+          float c = hash21(i + vec2(0.0, 1.0));
+          float d = hash21(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
+
         void main() {
           vec3 dir = normalize(vWorldDir);
           float h = clamp(dir.y * 0.92 + 0.08, 0.0, 1.0);
@@ -76,19 +103,40 @@ export class DayNightSystem {
           float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
           sky += uSunColor * pow(sunAmt, 10.0) * 0.28;
           sky += uSunColor * smoothstep(0.9965, 0.9992, sunAmt) * 1.4;
+
+          // Soft drifting cumulus clouds
+          if (dir.y > 0.04 && uCloudOpacity > 0.01) {
+            vec2 uv = dir.xz / (dir.y + 0.24) * 1.15 + vec2(uTime * 0.012, uTime * 0.005);
+            float n = noise2(uv) * 0.6 + noise2(uv * 2.15 + 4.3) * 0.28 + noise2(uv * 4.4) * 0.12;
+            float cloud = smoothstep(0.56, 0.78, n) * smoothstep(0.04, 0.26, dir.y);
+            vec3 cloudCol = mix(uHorizonColor, vec3(1.0, 0.985, 0.96), 0.72);
+            sky = mix(sky, cloudCol, cloud * uCloudOpacity);
+          }
+
           gl_FragColor = vec4(sky, 1.0);
         }
       `,
     });
 
-    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(920, 24, 16), skyMat);
+    this.skyMesh = new THREE.Mesh(new THREE.SphereGeometry(920, 28, 18), skyMat);
     this.skyMesh.frustumCulled = false;
     this.scene.add(this.skyMesh);
+
+    // 2 lightweight warm golden point lights that snap to the nearest streetlamps at dusk/night
+    const lp1 = new THREE.PointLight('#ffc878', 0, 28, 1.7);
+    const lp2 = new THREE.PointLight('#ffc878', 0, 28, 1.7);
+    this.nearLampLights = [lp1, lp2];
+    this.scene.add(lp1, lp2);
+
     this.applyAtmosphere();
   }
 
   public registerWindowMaterial(mat: THREE.MeshStandardMaterial): void {
     this.windowMaterials.push(mat);
+  }
+
+  public setLampPositions(positions: Array<{ x: number; z: number }>): void {
+    this.lampPositions = positions;
   }
 
   public cycleTimeOfDay(): void {
@@ -103,6 +151,9 @@ export class DayNightSystem {
   }
 
   public update(dt: number, focusPos: THREE.Vector3): void {
+    this.elapsed += dt;
+    this.skyUniforms.uTime.value = this.elapsed;
+
     if (this.targetTime !== null) {
       let diff = this.targetTime - this.timeHours;
       if (diff < -12) diff += 24;
@@ -119,6 +170,39 @@ export class DayNightSystem {
     }
 
     this.applyAtmosphere();
+    this.skyUniforms.uCloudOpacity.value = THREE.MathUtils.lerp(0.46, 0.08, this.isNightFactor);
+
+    // Snap the 2 warm evening PointLights to the nearest streetlamps around player
+    const lampIntensity = this.isNightFactor > 0.08 ? this.isNightFactor * 36 : 0;
+    if (lampIntensity > 0 && this.lampPositions.length > 0) {
+      let b1 = -1, d1 = Infinity;
+      let b2 = -1, d2 = Infinity;
+      for (let i = 0; i < this.lampPositions.length; i++) {
+        const lp = this.lampPositions[i];
+        const dx = lp.x - focusPos.x;
+        const dz = lp.z - focusPos.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq < d1) {
+          d2 = d1; b2 = b1;
+          d1 = dSq; b1 = i;
+        } else if (dSq < d2) {
+          d2 = dSq; b2 = i;
+        }
+      }
+      if (b1 >= 0) {
+        const p = this.lampPositions[b1];
+        this.nearLampLights[0].position.set(p.x, 5.8, p.z);
+        this.nearLampLights[0].intensity = lampIntensity;
+      }
+      if (b2 >= 0) {
+        const p = this.lampPositions[b2];
+        this.nearLampLights[1].position.set(p.x, 5.8, p.z);
+        this.nearLampLights[1].intensity = lampIntensity * 0.85;
+      }
+    } else {
+      this.nearLampLights[0].intensity = 0;
+      this.nearLampLights[1].intensity = 0;
+    }
 
     // Keep sky dome centered around player
     this.skyMesh.position.set(focusPos.x, 0, focusPos.z);

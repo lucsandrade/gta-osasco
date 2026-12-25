@@ -121,6 +121,33 @@ export function buildBuildings(
       roofGeos.push(normalizeForMerge(roof, roofShade));
       roof.dispose();
 
+      // Authentic Paulista rooftop detail: penthouses (casa de máquinas), blue water tanks & AC units
+      if (b.id % 3 === 0 && b.w >= 7 && b.d >= 7) {
+        if (b.style === 'tower') {
+          const ph = new THREE.BoxGeometry(Math.min(5.2, b.w * 0.45), 2.8, Math.min(4.8, b.d * 0.42));
+          ph.applyMatrix4(
+            new THREE.Matrix4().compose(
+              new THREE.Vector3(b.x, b.height + 1.8, b.z),
+              q,
+              new THREE.Vector3(1, 1, 1)
+            )
+          );
+          roofGeos.push(normalizeForMerge(ph, '#c8cfd6'));
+          ph.dispose();
+        } else {
+          const tank = new THREE.CylinderGeometry(0.95, 1.05, 1.35, 10);
+          tank.applyMatrix4(
+            new THREE.Matrix4().compose(
+              new THREE.Vector3(b.x, b.height + 1.15, b.z),
+              q,
+              new THREE.Vector3(1, 1, 1)
+            )
+          );
+          roofGeos.push(normalizeForMerge(tank, b.id % 2 === 0 ? '#0284c7' : '#d6d3cd'));
+          tank.dispose();
+        }
+      }
+
       // Commercial awnings ("toldos") & Brazilian shopfront signboards
       const sin = Math.sin(b.angle);
       const cos = Math.cos(b.angle);
