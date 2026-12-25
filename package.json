@@ -1,0 +1,21 @@
+{
+  "name": "gta-osasco",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GTA Osasco — Jogo 3D de mundo aberto ambientado no mapa real de Osasco (SP)",
+  "type": "module",
+  "scripts": {
+    "map:build": "node scripts/build-osasco-map.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7"
+  }
+}
